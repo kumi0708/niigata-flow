@@ -273,7 +273,8 @@ input[type='range']:focus-visible { outline: 2px solid #fff; outline-offset: 2px
 .tl-month-note { font-size: 11px; color: var(--muted); display: flex; align-items: center; }
 .tl-source { display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
 .sources { list-style: none; margin: 3px 0 0; padding: 0; font-size: 10.5px; color: var(--muted); line-height: 1.45; }
-.sources li { display: flex; gap: 6px; align-items: baseline; }
+.sources li { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.sources li span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sources .dc { flex-shrink: 0; height: 14px; font-size: 9px; padding: 0 3px; }
 
 /* ───────── 起動演出 ───────── */
@@ -351,6 +352,7 @@ input[type='range']:focus-visible { outline: 2px solid #fff; outline-offset: 2px
   .panel-right { order: 4; border-left: 0; overflow: visible; }
   .panel { overflow: visible; }
   .tl-source { display: flex !important; order: 5; }
+  .sources li span:last-child { white-space: normal; }
   .headline { left: 12px; top: 10px; max-width: 92%; }
   .hl-name { font-size: clamp(40px, 13vw, 64px); }
   .hl-verdict-word { font-size: 17px; }

@@ -1,0 +1,280 @@
+<div align="center">
+
+<img src="docs/images/boot.png" alt="NIIGATA FLOW boot screen" width="100%">
+
+# NIIGATA FLOW
+
+**Human Mobility Analysis System for Niigata Prefecture, Japan**
+
+A futuristic city-control-console web app that visualizes how people move between<br>
+the 30 municipalities of Niigata Prefecture with a 3D map, 3D arcs and glowing particles
+
+[![Live Demo](https://img.shields.io/badge/LIVE_DEMO-kumi0708.github.io%2Fniigata--flow-ff8a00?style=for-the-badge&labelColor=030504)](https://kumi0708.github.io/niigata-flow/)
+[![Deploy](https://img.shields.io/github/actions/workflow/status/kumi0708/niigata-flow/deploy.yml?branch=main&style=for-the-badge&label=DEPLOY&labelColor=030504)](https://github.com/kumi0708/niigata-flow/actions/workflows/deploy.yml)
+
+[日本語](README.md) ・ **English**
+
+</div>
+
+---
+
+## ▶ Demo
+
+**👉 [https://kumi0708.github.io/niigata-flow/](https://kumi0708.github.io/niigata-flow/)** (desktop and mobile, nothing to install)
+
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Boot sequence and camera flight to Shibata" width="100%">
+  <br><sub>Boot sequence → whole prefecture → cinematic camera flight to Shibata City</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/tour.gif" alt="Region selection, network mode and outflow mode" width="100%">
+  <br><sub>Analysis animation on region selection → prefecture-wide network → outflow mode for Nagaoka City</sub>
+</p>
+
+> The interface text is in Japanese. Key terms: 流入 = inflow, 流出 = outflow, 平日 = weekday, 休日 = holiday, 推計 = estimate, 公式統計 = official statistics, デモ = demo values.
+
+---
+
+## ◆ Main screen
+
+![Main screen (Shibata City, weekday 8:00, both directions)](docs/images/hero.png)
+
+| Area | Content |
+|---|---|
+| **Top** | System name, selected region, data class legend (official / estimate / demo), system status, device clock, motion stop button |
+| **Left** | Region selection (drop-down + hexagonal tile map), display mode, weekday / holiday, layer settings |
+| **Center** | 3D map of Niigata (height = population density), 3D arcs, mobility particles, city pulses, large region name and verdict |
+| **Right** | Inflow / outflow, three-unit analysis, destination ranking, population concentration ranking, region details |
+| **Bottom** | Time-of-day slider, auto play, playback speed, target month, data sources |
+
+---
+
+## ◆ Features
+
+### 🛰 3D mobility map
+
+Each municipality is extruded by its population density. On top of it, **3D arcs** (width proportional to flow) and **glowing particles** (count proportional to flow) travel between cities: orange for outflow, cyan for inflow. Each city emits a **pulse** scaled to the number of people present at that hour.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/network.png" alt="Prefecture-wide network"><br><sub><b>Network mode</b>: the 70 largest flows in the prefecture at once. The inter-city network around Niigata, Nagaoka and Joetsu emerges.</sub></td>
+<td width="50%"><img src="docs/images/niigata.png" alt="Niigata City, both directions"><br><sub><b>Niigata City, both directions</b>: weekday 8 AM. Commuter inflow (cyan) converges from across the prefecture.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/nagaoka-evening.png" alt="Nagaoka City evening outflow"><br><sub><b>Nagaoka City, weekday 17:00, outflow mode</b>: people returning home to surrounding municipalities.</sub></td>
+<td width="50%"><img src="docs/images/yuzawa-holiday.png" alt="Yuzawa Town holiday inflow in January"><br><sub><b>Yuzawa Town, holiday, January, inflow mode</b>: the seasonal factor (demo) raises winter inflow.</sub></td>
+</tr>
+</table>
+
+### 🎯 Analysis animation on region selection
+
+Click a municipality on the map or the tile map. The camera flies to it, a radar ripple spreads, and an "ANALYZING" band sweeps across the map. The numbers then count up to their final values.
+
+![Analysis animation](docs/images/analyzing.png)
+
+### ⬡ Three-unit analysis (ANALYSIS UNITS)
+
+The three MAGI-style judgment units are each mapped to **a real computed indicator**. The thresholds and the evidence behind each verdict are shown on the same screen.
+
+<table>
+<tr>
+<td width="38%"><img src="docs/images/panel-right.png" alt="Right panel"></td>
+<td>
+
+| Unit | Indicator | Verdict |
+|---|---|---|
+| **BALANCE·1** | Net inflow ÷ (inflow + outflow) | ±8% → net inflow / balanced / net outflow |
+| **STAY·2** | People present now ÷ resident population | ±3% → daytime hub / neutral / residential |
+| **HUB·3** | Number of origins sending ≥ 300 people/day | ≥10 regional hub / ≥4 local hub / peripheral |
+
+The right panel also shows:
+
+- Inflow and outflow (per hour and per day) and net inflow
+- Destination ranking (origin ranking in inflow mode)
+- Population concentration ranking (people present at the selected hour)
+- Details: population, area, density, day/night population ratio and more
+
+</td>
+</tr>
+</table>
+
+### 🎛 Control panel
+
+<table>
+<tr>
+<td width="24%"><img src="docs/images/panel-left.png" alt="Left panel"></td>
+<td>
+
+- **Region selection**: a drop-down, or a **hexagonal tile map** of the 30 municipalities laid out to follow geography. Tiles of destinations and origins change color.
+- **Display mode**: outflow / inflow / both / prefecture-wide network
+- **Weekday / holiday**: switches between the commute-driven weekday estimate and the leisure-driven holiday estimate.
+- **Layers**: toggle the density extrusion, arcs, particles, city pulses and place labels one by one.
+- **Camera**: one click to the whole prefecture or the selected region. Drag to rotate and tilt; scroll to zoom.
+
+</td>
+</tr>
+</table>
+
+### ⏱ Timeline
+
+![Timeline](docs/images/timeline.png)
+
+Behind the time slider is the hourly flow curve of the selected region. Auto play (×1 / ×2 / ×4) animates a full day of movement. Changing the target month applies the seasonal factors (demo).
+
+### 🚀 Boot sequence
+
+The lines `NIIGATA FLOW SYSTEM → INITIALIZING → LOADING GEOSPATIAL DATA → LOADING HUMAN MOBILITY DATA → SYSTEM READY` advance **only when each data file has actually finished loading**. If loading fails, an error and a reload button appear. Press `Esc` or the button to skip.
+
+### 📱 Mobile support
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/images/mobile-top.png" alt="Mobile: map" width="300"></td>
+<td width="50%" align="center"><img src="docs/images/mobile-results.png" alt="Mobile: results" width="300"></td>
+</tr>
+</table>
+
+Below 900 px wide, the layout stacks vertically: map → time controls → conditions → results. Touch targets are at least 44 px tall. The data class legend and the "not real-time" notice stay at the top of the screen on mobile too.
+
+---
+
+## ◆ About the data
+
+> [!IMPORTANT]
+> This is **not a real-time monitoring system**. The flows shown are **estimates computed from public statistics**. No measured data such as mobile phone location data is used.
+
+Every number on screen carries one of three data classes. They differ in shape (solid / outline / hatched) as well as color.
+
+| Class | Content | Source / method |
+|---|---|---|
+| <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Municipal population (2020) | 2020 Population Census of Japan (Statistics Bureau, Ministry of Internal Affairs and Communications) |
+| <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Municipal boundaries | National Land Numerical Information, Administrative Boundaries (Ministry of Land, Infrastructure, Transport and Tourism), processed |
+| <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Flows between municipalities | Gravity model estimate (below) |
+| <img src="https://img.shields.io/badge/Demo-a2601c?style=flat-square" alt="Demo"> | Hourly profile and seasonal factors | Assumed values for display |
+
+### Estimation model
+
+Daily trips from municipality *i* to *j* within the prefecture are estimated with a **gravity model**:
+
+```
+T_ij = Pop_i × OutRate_i × [ P_j^α · Attract_j · exp(−dist_ij / β) ] ÷ Σ_k[ … ]
+```
+
+- **OutRate**: the share of residents who leave their municipality. It is based on a town of 50,000 people and shrinks as population grows, because trips in large cities stay within the city. It shrinks further where few destinations are nearby.
+- **α > 1** models how jobs and shops concentrate in large cities.
+- **Attract** is raised for industrial areas (Seiro, Kariwa) on weekdays and for tourist spots (Yuzawa, Yahiko, Sado and others) on holidays.
+- Trips to and from the **islands** (Sado, Awashimaura) are strongly reduced, since only ferries connect them.
+- Hourly values multiply the daily totals by a time-of-day profile for outbound and return trips (demo).
+
+As a result, Niigata, Nagaoka, Seiro and Kariwa gain people in the daytime while surrounding municipalities lose them, which is close to the real commuting pattern. **Trips to or from outside the prefecture** (such as skiers from Tokyo) and **trips within a municipality** are not included.
+
+> [!NOTE]
+> The population figures were transcribed from the census into `scripts/build-data.mjs`. For research or business use, check them against the published values on [e-Stat](https://www.e-stat.go.jp/en).
+
+---
+
+## ◆ Accessibility and motion control
+
+- The **motion stop button** (top right, labeled 動きを停止) stops particles, pulses, camera flights, count-ups and the analysis animation.
+- If the OS has reduced motion enabled (`prefers-reduced-motion`), the app starts with motion already stopped.
+- Nothing blinks. The scan lines are static.
+- The tile map and toggles work with the keyboard (`Tab` / `Enter` / arrow keys). `[` and `]` step the time of day.
+- States are shown by verdict words and shapes, not by color alone.
+
+---
+
+## ◆ Tech stack
+
+| Area | Technology |
+|---|---|
+| Build | [Vite](https://vite.dev/) + TypeScript |
+| 3D rendering | [deck.gl](https://deck.gl/) (GeoJsonLayer / PathLayer / ScatterplotLayer / TextLayer) |
+| UI | Plain HTML + CSS (no UI library). Analysis units and tile map in SVG |
+| Fonts | Noto Serif JP (900), Barlow Condensed, Share Tech Mono, Noto Sans JP (Google Fonts) |
+| Data processing | [mapshaper](https://github.com/mbloch/mapshaper), Node.js scripts |
+| Hosting | GitHub Actions → GitHub Pages |
+
+The map is drawn from municipal boundary polygons only, with no base map tiles, so no map API key is needed.
+
+---
+
+## ◆ Running locally
+
+```bash
+git clone https://github.com/kumi0708/niigata-flow.git
+cd niigata-flow
+npm install
+npm run dev
+```
+
+Open http://localhost:5178 in your browser. A production build goes to `dist/`:
+
+```bash
+npm run build
+```
+
+### Regenerating the data
+
+To rebuild the estimated flows (`public/data/mobility.json`):
+
+```bash
+npm run data:mobility
+```
+
+To rebuild the municipal boundaries (`public/data/niigata-municipalities.geojson`), first download the raw data:
+
+```bash
+mkdir -p .cache/raw && for c in 15101 15102 15103 15104 15105 15106 15107 15108 15202 15204 15205 15206 15208 15209 15210 15211 15212 15213 15216 15217 15218 15222 15223 15224 15225 15226 15227 15307 15342 15361 15385 15405 15461 15482 15504 15581 15586; do curl -sf -o .cache/raw/$c.json https://raw.githubusercontent.com/niiyz/JapanCityGeoJson/master/geojson/15/$c.json; done
+```
+
+```bash
+RAW_GEO_DIR=.cache/raw npm run data:geo
+```
+
+In the raw data, some exclaves and islands have their outer rings and holes mixed up (Kariwa Village, for example). `scripts/prepare-geo.mjs` corrects this. After correction, the areas of all 30 municipalities closely match the official figures.
+
+### Deployment
+
+Every push to `main` triggers GitHub Actions ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)), which builds the site and publishes it to GitHub Pages.
+
+---
+
+## ◆ Project structure
+
+```
+niigata-flow/
+├── index.html                 Page skeleton (boot screen and panels)
+├── src/
+│   ├── main.ts                State, boot sequence, UI rendering, playback
+│   ├── map.ts                 3D map, arcs, particles and pulses with deck.gl
+│   ├── model.ts               Data loading, hourly and seasonal factors, flow calculation
+│   └── style.css              Control-console design
+├── public/data/
+│   ├── niigata-municipalities.geojson   Municipal boundaries (simplified)
+│   └── mobility.json                    Population, anchor points, estimated OD
+├── scripts/
+│   ├── prepare-geo.mjs        Fixes outer rings and holes in the boundaries
+│   └── build-data.mjs         Gravity-model OD estimation
+└── docs/images/               Images for the README
+```
+
+---
+
+## ◆ Design
+
+The design adapts the screen language of the control consoles seen in Evangelion to mobility analysis:
+
+- Region names and verdicts in extra-bold Mincho
+- Narrow Latin equipment labels
+- Orange for machine information, cyan for inflow, red-orange for outflow
+- Polygon nodes with clipped corners
+- Deliberate contrast in information density, and static scan lines
+
+No official logos, images or font files from the series are used. The screen does not reproduce the interface of any real organization.
+
+## ◆ Credits
+
+- Administrative boundaries: processed from "National Land Numerical Information (Administrative Boundaries)", Ministry of Land, Infrastructure, Transport and Tourism
+- GeoJSON source: [niiyz/JapanCityGeoJson](https://github.com/niiyz/JapanCityGeoJson)
+- Population: "2020 Population Census", Statistics Bureau of Japan
