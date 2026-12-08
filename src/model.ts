@@ -20,6 +20,12 @@ export interface Municipality {
     outPref: number; // うち県外へ
     inPref: number; // うち県外から
   };
+  /** 国土交通省「全国の人流オープンデータ」（昼の平均滞在人口） */
+  stay: {
+    outsideWeekday: number; // 県外からの来訪者（2020年10月・平日）
+    outsideHoliday: number; // 同・休日
+    holidayRatio: number; // 県内他市町村からの来訪者の 休日/平日 比（2019〜2021年）
+  };
 }
 
 export interface MobilityData {
@@ -27,6 +33,7 @@ export interface MobilityData {
   sources: Record<'boundary' | 'population' | 'od' | 'odHoliday' | 'profile', string>;
   municipalities: Municipality[];
   od: Record<DayType, [number, number, number][]>;
+  season: Record<DayType, number[][]>;
 }
 
 export interface Flow {
@@ -56,33 +63,13 @@ export const PROFILE: Record<DayType, { go: number[]; ret: number[] }> = {
   holiday: { go: norm(RAW_PROFILE.holiday.go), ret: norm(RAW_PROFILE.holiday.ret) },
 };
 
-// ── 季節係数（デモ用の仮定値） ──────────────────────────────
-// 行き先側の倍率。冬季はスキー場のある町、夏季は佐渡・弥彦の観光流入が増える想定
-const SEASON_DEST: Record<string, number[]> = {
-  //            1    2    3    4    5    6    7    8    9    10   11   12
-  '15461': [2.2, 2.3, 1.6, 0.9, 0.9, 0.8, 1.0, 1.2, 0.9, 1.0, 0.9, 1.8], // 湯沢町
-  '15226': [1.5, 1.6, 1.2, 0.9, 1.0, 0.9, 1.0, 1.1, 0.9, 1.0, 0.9, 1.3], // 南魚沼市
-  '15217': [1.5, 1.5, 1.2, 0.9, 1.0, 0.9, 1.1, 1.2, 0.9, 1.0, 0.9, 1.3], // 妙高市
-  '15224': [0.5, 0.5, 0.7, 1.0, 1.3, 1.1, 1.4, 1.7, 1.2, 1.1, 0.8, 0.5], // 佐渡市
-  '15342': [1.8, 0.8, 0.8, 1.0, 1.1, 0.9, 1.0, 1.2, 1.0, 1.2, 1.5, 0.9], // 弥彦村（初詣・菊まつり）
-  '15586': [0.2, 0.2, 0.4, 0.8, 1.2, 1.2, 1.8, 2.2, 1.1, 0.8, 0.4, 0.2], // 粟島浦村
-};
-const SEASON_ALL_HOLIDAY = [0.85, 0.85, 0.95, 1.0, 1.15, 0.95, 1.05, 1.2, 1.0, 1.05, 0.95, 0.95];
-const SEASON_ALL_WEEKDAY = [0.96, 0.97, 0.99, 1.02, 0.98, 1.0, 1.0, 0.94, 1.0, 1.01, 1.0, 0.97];
-
-function rawSeason(dayType: DayType, month: number, destCode: string): number {
-  const all = (dayType === 'holiday' ? SEASON_ALL_HOLIDAY : SEASON_ALL_WEEKDAY)[month - 1];
-  const dest = SEASON_DEST[destCode];
-  // 平日の観光要因は休日の半分程度とする
-  const d = dest ? (dayType === 'holiday' ? dest[month - 1] : 1 + (dest[month - 1] - 1) * 0.4) : 1;
-  return all * d;
-}
-
-/** 国勢調査の基準月（10月）。平日はこの月で係数 1 になるよう正規化し、実測値をそのまま表示する */
+// ── 季節係数 ──────────────────────────────────────────
+// 人流オープンデータ（2019年）の月別来訪者を 10 月 = 1 とした比。行き先側に掛ける
+/** 国勢調査の基準月（10月）。この月は係数 1 で、国勢調査の値をそのまま表示する */
 export const BASE_MONTH = 10;
-export function seasonFactor(dayType: DayType, month: number, destCode: string): number {
-  const v = rawSeason(dayType, month, destCode);
-  return dayType === 'weekday' ? v / rawSeason('weekday', BASE_MONTH, destCode) : v;
+let SEASON: Record<DayType, number[][]> | null = null;
+export function seasonFactor(dayType: DayType, month: number, destIndex: number): number {
+  return SEASON?.[dayType][destIndex]?.[month - 1] ?? 1;
 }
 
 /** その条件の日量 OD が公式統計そのものか（平日・基準月のみ） */
@@ -105,10 +92,11 @@ export async function loadMobility(signal?: AbortSignal): Promise<MobilityData> 
 // ── 計算 ─────────────────────────────────────────────────
 export class FlowModel {
   readonly n: number;
-  private base: Record<DayType, Float64Array>; // 日量 OD 行列（平日=国勢調査の実測、休日=推計）
+  private base: Record<DayType, Float64Array>; // 日量 OD 行列（平日=国勢調査、休日=国勢調査×人流オープンデータの比）
 
   constructor(readonly data: MobilityData) {
     this.n = data.municipalities.length;
+    SEASON = data.season;
     const mk = (rows: [number, number, number][]) => {
       const m = new Float64Array(this.n * this.n);
       for (const [i, j, v] of rows) m[i * this.n + j] = v;
@@ -121,9 +109,8 @@ export class FlowModel {
   daily(dayType: DayType, month: number): Float64Array {
     const n = this.n;
     const m = new Float64Array(this.base[dayType]);
-    const mun = this.data.municipalities;
     for (let j = 0; j < n; j++) {
-      const f = seasonFactor(dayType, month, mun[j].code);
+      const f = seasonFactor(dayType, month, j);
       for (let i = 0; i < n; i++) m[i * n + j] *= f;
     }
     return m;

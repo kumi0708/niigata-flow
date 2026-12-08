@@ -417,8 +417,8 @@ function update({ analyze }: { analyze: boolean }) {
   });
   $('bal-note').textContent =
     day === 'weekday'
-      ? `日量：令和2年国勢調査の通勤・通学者数（県内の他市町村との間）${official ? '' : `に${month}月の季節係数（デモ）を掛けた値`}。人/時：日量を時間帯に配分した推計。`
-      : '休日：国勢調査に休日の移動はないため、人口と距離から推計した値。';
+      ? `日量：令和2年国勢調査の通勤・通学者数（県内の他市町村との間）${official ? '' : `に、人流オープンデータの${month}月の季節係数を掛けた値`}。人/時：日量を時間帯に配分した推計。`
+      : `休日：国勢調査の人数に、人流オープンデータで測った行き先ごとの「休日÷平日」の来訪者比${month === 10 ? '' : `と${month}月の季節係数`}を掛けた推計。`;
   const TOP = isMobile() ? 10 : 16;
   let flows: Flow[];
   if (mode === 'network') {
@@ -531,6 +531,8 @@ function update({ analyze }: { analyze: boolean }) {
     <dt>昼夜間人口比（国勢調査）</dt><dd>${(m.census.day / m.pop2020).toFixed(3)}${B('official', '公式')}</dd>
     <dt>他市町村へ通勤・通学</dt><dd>${fmt(m.census.outflow)} 人<small>（うち県外 ${fmt(m.census.outPref)}）</small>${B('official', '公式')}</dd>
     <dt>他市町村から通勤・通学</dt><dd>${fmt(m.census.inflow)} 人<small>（うち県外 ${fmt(m.census.inPref)}）</small>${B('official', '公式')}</dd>
+    <dt>休日÷平日 来訪者比（国交省 人流データ）</dt><dd>${m.stay.holidayRatio.toFixed(2)}${B('official', '公式')}</dd>
+    <dt>県外からの来訪者（昼・平日／休日）</dt><dd>${fmt(m.stay.outsideWeekday)}／${fmt(m.stay.outsideHoliday)} 人${B('official', '公式')}</dd>
     <dt>${pad(hour)}時台の滞在人口</dt><dd>${fmt(present[sel])} 人${B('estimate', '推計')}</dd>
     <dt>昼夜間人口比（モデル・日中最大）</dt><dd>${dn.toFixed(3)}${B('estimate', '推計')}</dd>`;
 

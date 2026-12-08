@@ -108,7 +108,7 @@ The right panel also shows:
 
 - **Region selection**: a drop-down, or a **hexagonal tile map** of the 30 municipalities laid out to follow geography. Tiles of destinations and origins change color.
 - **Display mode**: outflow / inflow / both / prefecture-wide network
-- **Weekday / holiday**: weekdays use census commuting data; holidays use a leisure-oriented estimate.
+- **Weekday / holiday**: weekdays use census commuting data; holidays adjust it with MLIT human-flow open data.
 - **Layers**: toggle the density extrusion, arcs, particles, city pulses and place labels one by one.
 - **Camera**: one click to the whole prefecture or the selected region. Drag to rotate and tilt; scroll to zoom.
 
@@ -152,8 +152,9 @@ Every number on screen carries one of three data classes. They differ in shape (
 | <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Population, daytime population, inflow and outflow totals | 2020 Population Census, same tabulation, Table 1-1 (e-Stat) |
 | <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Municipal boundaries | National Land Numerical Information, Administrative Boundaries (Ministry of Land, Infrastructure, Transport and Tourism), processed |
 | <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Hourly flows and population present at each hour | Official daily totals distributed over the day |
-| <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Holiday flows between municipalities | The census has no holiday trips, so they are estimated with a gravity model (below) |
-| <img src="https://img.shields.io/badge/Demo-a2601c?style=flat-square" alt="Demo"> | Time-of-day profile and seasonal factors | Assumed values for display |
+| <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Holiday/weekday visitor ratio, monthly visitors, visitors from other prefectures | MLIT human-flow open data (by municipality and origin, G-Spatial Information Center) |
+| <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Holiday flows and flows for months other than October | Census counts multiplied by ratios from the open data (below) |
+| <img src="https://img.shields.io/badge/Demo-a2601c?style=flat-square" alt="Demo"> | Time-of-day profile | Assumed values for display |
 
 ### Weekdays: census commuting data
 
@@ -162,20 +163,19 @@ The census publishes, for each municipality, how many residents commute to work 
 - Niigata City's eight wards are merged into one city, and trips between its wards are treated as trips within the city.
 - Commuting to other prefectures has no destination on the map, so it is not drawn as arcs. Its official count appears in the detail panel.
 - For all 30 municipalities, the extracted totals match the "commuting to other municipalities in the prefecture" counts in Table 1-1.
-- When a month other than October (the census reference month) is selected, the display switches to an **estimate** with demo seasonal factors applied.
+- When a month other than October (the census reference month) is selected, the display switches to an **estimate** with seasonal factors from the open data applied.
 
 Examples: Shibata → Niigata 9,058 per day, Mitsuke → Nagaoka 7,175 per day, Gosen → Niigata 6,705 per day (census values).
 
-### Holidays: gravity model estimate
+### Holidays and seasonality: MLIT human-flow open data
 
-No official statistics on holiday trips are published at the municipality level, so holiday flows are estimated from population and distance with a **gravity model**:
+The census has no holiday trips, so they are adjusted with the [nationwide human-flow open data](https://www.geospatial.jp/ckan/dataset/mlit-1km-fromto) from the Ministry of Land, Infrastructure, Transport and Tourism (by municipality and visitor origin, monthly daytime average population present, 2019–2021).
 
-```
-T_ij = Pop_i × OutRate_i × [ P_j^α · Attract_j · exp(−dist_ij / β) ] ÷ Σ_k[ … ]
-```
+- **Holiday flows**: for each destination, the holiday-to-weekday ratio of visitors from other municipalities in the prefecture (summed over 36 months) is applied to the census commuter counts. The origin mix is assumed to be the same as on weekdays (estimate).
+- **Seasonality**: monthly visitors in 2019 (before COVID-19), relative to October, are applied on the destination side. Yuzawa on holidays, for example, rises to several times its October level in January–March.
+- **Detail panel**: shows the holiday/weekday ratio and the number of visitors from other prefectures (October 2020, weekday and holiday) as published.
 
-- **Attract** is raised for tourist spots (Yuzawa, Yahiko, Sado and others).
-- Trips to and from the **islands** (Sado, Awashimaura) are strongly reduced, since only ferries connect them.
+The open data is converted population based on smartphone location data from Agoop Corp. It can be downloaded after registering on the G-Spatial Information Center.
 
 ### Time of day
 
@@ -235,6 +235,12 @@ mkdir -p .cache/estat && curl -sL -o .cache/estat/t3.xlsx "https://www.e-stat.go
 python3 scripts/extract-census.py .cache/estat/t3.xlsx .cache/estat/t1-1.xlsx
 ```
 
+Holidays and seasonality use `monthly_fromto_city_15.zip` downloaded from the G-Spatial Information Center (registration required):
+
+```bash
+python3 scripts/extract-jinryu.py data/jinryu/monthly_fromto_city_15.zip
+```
+
 ```bash
 npm run data:mobility
 ```
@@ -273,8 +279,10 @@ niigata-flow/
 ├── scripts/
 │   ├── prepare-geo.mjs        Fixes outer rings and holes in the boundaries
 │   ├── extract-census.py      Converts the census Excel files for Niigata to CSV
+│   ├── extract-jinryu.py      Aggregates the human-flow open data zip to CSV
 │   └── build-data.mjs         Builds mobility.json from the census CSV and the holiday estimate
 ├── data/census2020/           CSV extracted from the census (OD, daytime/nighttime population)
+├── data/jinryu/               Human-flow open data aggregated by municipality, month and day type
 └── docs/images/               Images for the README
 ```
 
@@ -296,4 +304,5 @@ No official logos, images or font files from the series are used. The screen doe
 
 - Administrative boundaries: processed from "National Land Numerical Information (Administrative Boundaries)", Ministry of Land, Infrastructure, Transport and Tourism
 - GeoJSON source: [niiyz/JapanCityGeoJson](https://github.com/niiyz/JapanCityGeoJson)
+- Human-flow data: "Nationwide human-flow open data", MLIT ([G-Spatial Information Center](https://www.geospatial.jp/ckan/dataset/mlit-1km-fromto), Government Standard Terms of Use), processed
 - Population and commuting data: "2020 Population Census, tabulation by place of work or schooling", Statistics Bureau of Japan ([e-Stat](https://www.e-stat.go.jp/en))

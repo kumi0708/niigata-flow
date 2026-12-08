@@ -5,8 +5,9 @@
 //
 // データの区分
 //   公式統計 : 人口・平日の市町村間移動（令和2年国勢調査 従業地・通学地集計の通勤・通学者数）
-//   推計     : 休日の市町村間移動（国勢調査に休日の移動はないため重力モデルで推計）
-//   デモ     : 時間帯プロファイル・季節係数（表示用の仮定値。runtime 側で適用）
+//   推計     : 休日の市町村間移動・季節変動（国土交通省「全国の人流オープンデータ」の
+//              滞在人口の比率を、国勢調査の通勤・通学人数に掛けて求める）
+//   デモ     : 時間帯プロファイル（表示用の仮定値。runtime 側で適用）
 import fs from 'node:fs';
 
 // 簡易 CSV 読み込み（カンマ・改行を含む値はない）
@@ -17,6 +18,18 @@ function readCsv(rel) {
 }
 const census = Object.fromEntries(readCsv('../data/census2020/day-night.csv').map((r) => [r.code, r]));
 const censusOD = readCsv('../data/census2020/od-commute.csv');
+
+// 人流オープンデータ（市区町村単位発地別・昼の滞在人口）
+// key: year|month|dayflag|code|from_area  dayflag 0=休日 1=平日
+const stay = new Map();
+for (const r of readCsv('../data/jinryu/stay-city.csv')) {
+  if (r.timezone !== '0') continue; // 昼のみ
+  stay.set(`${r.year}|${r.month}|${r.dayflag}|${r.code}|${r.from_area}`, Number(r.population));
+}
+const YEARS = ['2019', '2020', '2021'];
+const MONTHS = Array.from({ length: 12 }, (_, k) => String(k + 1).padStart(2, '0'));
+const stayOf = (y, m, flag, code, areas) => areas.reduce((a, fa) => a + (stay.get(`${y}|${m}|${flag}|${code}|${fa}`) ?? 0), 0);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const geo = JSON.parse(fs.readFileSync(new URL('../public/data/niigata-municipalities.geojson', import.meta.url)));
 
@@ -55,9 +68,6 @@ const MUNI = [
   ['15586', '粟島浦村', 'AWASHIMAURA', 38.4655, 139.254, 349],
 ];
 
-// 離島（海を越える移動は大きく減衰させる）
-const ISLAND = new Set(['15224', '15586']);
-
 // 球面上の多角形面積（km²）。簡略化した境界からの概算
 const R = 6371.0088;
 const rad = (d) => (d * Math.PI) / 180;
@@ -81,12 +91,6 @@ function featureArea(f) {
 }
 const areaByCode = Object.fromEntries(geo.features.map((f) => [f.properties.code, featureArea(f)]));
 
-function distKm(a, b) {
-  const dLat = rad(b.lat - a.lat);
-  const dLon = rad(b.lon - a.lon);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
 
 const municipalities = MUNI.map(([code, name, nameEn, lat, lon]) => {
   const c = census[code];
@@ -110,6 +114,39 @@ const municipalities = MUNI.map(([code, name, nameEn, lat, lon]) => {
 });
 const idxOf = Object.fromEntries(municipalities.map((m, i) => [m.code, i]));
 
+// 各市町村の「休日 ÷ 平日」の来訪者比（県内の他市町村から来た人の昼の滞在人口、3年36か月の合計で比較）
+// 新潟市は区単位の集計を合算しているため、他区からの来訪者も含む（比率なので影響は小さい）
+const holidayRatio = municipalities.map((m) => {
+  let wd = 0;
+  let hd = 0;
+  for (const y of YEARS)
+    for (const mo of MONTHS) {
+      wd += stayOf(y, mo, '1', m.code, ['1']);
+      hd += stayOf(y, mo, '0', m.code, ['1']);
+    }
+  // 来訪者が少なすぎて秘匿（10人未満）が多い場合は比率を使わない
+  return wd < 2000 ? 1 : clamp(hd / wd, 0.3, 3);
+});
+
+// 季節係数：2019年（コロナ禍前）の月別来訪者（市外から来た人の合計）を 10 月 = 1 として表す
+function seasonOf(flag) {
+  return municipalities.map((m) => {
+    const v = MONTHS.map((mo) => stayOf('2019', mo, flag, m.code, ['1', '2', '3']));
+    const base = v[9];
+    if (base < 500) return MONTHS.map(() => 1);
+    return v.map((x) => Math.round(clamp(x / base, 0.2, 5) * 1000) / 1000);
+  });
+}
+
+// 県外からの来訪者（2020年10月・昼の平均滞在人口）
+municipalities.forEach((m) => {
+  m.stay = {
+    outsideWeekday: stayOf('2020', '10', '1', m.code, ['2', '3']),
+    outsideHoliday: stayOf('2020', '10', '0', m.code, ['2', '3']),
+    holidayRatio: Math.round(holidayRatio[idxOf[m.code]] * 1000) / 1000,
+  };
+});
+
 // 平日：国勢調査の県内市町村間 通勤・通学者数（実測）
 function censusWeekdayOD() {
   const out = [];
@@ -123,50 +160,15 @@ function censusWeekdayOD() {
   return out;
 }
 
-// 重力モデル：T_ij ∝ P_i · A_j · exp(-d_ij / β)
-// 行和を「人口 × 市町村外への移動率」に正規化する
-// rate: 人口5万人の市町村の市町村外への移動率。大都市ほど市内で完結するため、人口の -0.6 乗で減衰させる
-// massExp > 1 は、就業・商業機能が大都市へ集積することを表す
-const PARAMS = {
-  holiday: {
-    beta: 30,
-    rate: 0.2,
-    rateExp: -0.55,
-    massExp: 1.0,
-    attract: { '15100': 1.45, '15461': 3.2, '15342': 3.0, '15226': 1.6, '15224': 2.2, '15216': 1.3, '15217': 1.6 },
-  },
-};
-
-function buildOD(kind) {
-  const p = PARAMS[kind];
-  // 重み行列と、各市町村の到達容易性（周辺の目的地の多さ）
-  const W = municipalities.map((a, i) =>
-    municipalities.map((b, j) => {
-      if (i === j) return 0;
-      const d = distKm(a, b);
-      let v = Math.pow(b.pop2020, p.massExp) * (p.attract[b.code] ?? 1) * Math.exp(-d / p.beta);
-      // 離島と本土・離島間の移動は航路のみのため大きく減衰
-      if (ISLAND.has(a.code) || ISLAND.has(b.code)) v *= 0.03;
-      return v;
-    }),
-  );
-  const access = W.map((row) => row.reduce((x, y) => x + y, 0));
-  const median = [...access].sort((x, y) => x - y)[Math.floor(access.length / 2)];
-  const out = [];
-  municipalities.forEach((a, i) => {
-    const sum = access[i];
-    // 周辺に目的地が乏しい地域ほど市町村外への移動は少ない
-    const accessFactor = Math.min(1.25, Math.max(0.08, Math.sqrt(access[i] / median)));
-    const rate = Math.min(0.3, p.rate * Math.pow(a.pop2020 / 50000, p.rateExp)) * accessFactor;
-    const total = a.pop2020 * rate;
-    W[i].forEach((v, j) => {
-      const trips = Math.round((v / sum) * total);
-      if (trips >= 3) out.push([i, j, trips]);
-    });
-  });
-  return out;
+// 休日 OD：行き先 j に来る人の合計 = 国勢調査の平日の流入 × 休日/平日の来訪者比（人流オープンデータ）
+// どこから来るかの割合は、平日（国勢調査）と同じと仮定する
+function holidayOD(weekday) {
+  return weekday
+    .map(([i, j, v]) => [i, j, Math.round(v * holidayRatio[j])])
+    .filter(([, , v]) => v > 0);
 }
 
+const weekdayOD = censusWeekdayOD();
 const data = {
   version: 1,
   generatedAt: new Date().toISOString().slice(0, 10),
@@ -175,11 +177,12 @@ const data = {
     boundary: '国土数値情報 行政区域データ（国土交通省）を加工（niiyz/JapanCityGeoJson 経由、簡略化）',
     population: '令和2年国勢調査 人口・昼夜間人口（総務省統計局、e-Stat 第1-1表）',
     od: '平日：令和2年国勢調査 従業地・通学地集計 第3表の県内市町村間 通勤・通学者数（総務省統計局、e-Stat。市町村内・県外との移動は地図に含まない）',
-    odHoliday: '休日：国勢調査に休日の移動はないため、人口と距離から重力モデルで推計',
-    profile: '時間帯の配分・季節変動はデモ用の仮定値',
+    odHoliday: '休日・季節変動：国土交通省「全国の人流オープンデータ」（市区町村単位発地別、2019〜2021年）の滞在人口の比率を国勢調査の人数に掛けて推計',
+    profile: '時間帯の配分はデモ用の仮定値',
   },
   municipalities,
-  od: { weekday: censusWeekdayOD(), holiday: buildOD('holiday') },
+  od: { weekday: weekdayOD, holiday: holidayOD(weekdayOD) },
+  season: { weekday: seasonOf('1'), holiday: seasonOf('0') },
 };
 
 fs.writeFileSync(new URL('../public/data/mobility.json', import.meta.url), JSON.stringify(data));
