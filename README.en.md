@@ -142,7 +142,7 @@ Below 900 px wide, the layout stacks vertically: map → time controls → condi
 ## ◆ About the data
 
 > [!IMPORTANT]
-> This is **not a real-time monitoring system**. Weekday flows between municipalities come from the **commuter and student counts of the 2020 Population Census of Japan** (official statistics). No mobile phone location data is used.
+> This is **not a real-time monitoring system**. Weekday flows between municipalities come from the **commuter and student counts of the 2020 Population Census of Japan**, and holidays and seasonality from the **MLIT nationwide human-flow open data**. Both are published open data aggregated around 2020.
 
 Every number on screen carries one of three data classes. They differ in shape (solid / outline / hatched) as well as color.
 
@@ -155,6 +155,19 @@ Every number on screen carries one of three data classes. They differ in shape (
 | <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Holiday/weekday visitor ratio, monthly visitors, visitors from other prefectures | MLIT human-flow open data (by municipality and origin, G-Spatial Information Center) |
 | <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Holiday flows and flows for months other than October | Census counts multiplied by ratios from the open data (below) |
 | <img src="https://img.shields.io/badge/Demo-a2601c?style=flat-square" alt="Demo"> | Time-of-day profile | Assumed values for display |
+
+### What is used as published, and what is derived
+
+| How it is used | Items |
+|---|---|
+| **Shown as published** | Weekday (October) commuters and students between municipalities; population, daytime population and day/night ratio; commuters to and from other municipalities and prefectures (all from the census); visitors from other prefectures and the holiday/weekday visitor ratio (human-flow open data); municipal boundaries (National Land Numerical Information) |
+| **Computed by applying open-data ratios** (shown as "Estimate") | Holiday flows between municipalities; flows for months other than October |
+| **Assumed, because no data exists** (shown as "Demo") | The hourly distribution pattern. Hourly values and population present at each hour derived from it are shown as "Estimate" |
+
+The published values are only reorganized as follows:
+
+- Niigata City's eight wards are merged into one city, and trips between wards are treated as trips within the city.
+- Municipal boundaries are simplified to keep the page light.
 
 ### Weekdays: census commuting data
 
