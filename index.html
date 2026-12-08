@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#030504" />
+    <title>NIIGATA FLOW — 新潟県 人流解析システム</title>
+    <meta name="description" content="新潟県30市町村の人流（推計）を3D地図で可視化する解析システム" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%23030504' stroke='%23ff8a00' stroke-width='2.5'/%3E%3Cpath d='M10 20l6-9 6 9' fill='none' stroke='%233fd8ff' stroke-width='2.5'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Serif+JP:wght@900&family=Share+Tech+Mono&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <a class="skip-link" href="#panel-right">解析結果へ移動</a>
+
+    <!-- ───────── 起動演出 ───────── -->
+    <div id="boot" class="boot" role="dialog" aria-modal="false" aria-labelledby="boot-title">
+      <div class="boot-frame">
+        <div class="boot-id">SYS.15 / NF-01 · GEOSPATIAL MOBILITY CONSOLE</div>
+        <h1 id="boot-title" class="boot-title"><span>NIIGATA</span><span>FLOW</span></h1>
+        <div class="boot-sub">新潟県 人流解析システム</div>
+        <ol id="boot-log" class="boot-log" aria-live="polite"></ol>
+        <div class="boot-progress" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="boot-actions">
+          <button id="boot-skip" type="button" class="btn">起動演出をスキップ <kbd>Esc</kbd></button>
+          <button id="boot-retry" type="button" class="btn btn-critical" hidden>再読み込み</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="app" class="app" data-motion="on">
+      <!-- ───────── 上部 ───────── -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 44"><path d="M20 1l18 10.5v21L20 43 2 32.5v-21z" /><path d="M11 29l9-14 9 14" class="c" /></svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-name">NIIGATA FLOW</div>
+            <div class="brand-sub">HUMAN MOBILITY ANALYSIS SYSTEM</div>
+          </div>
+        </div>
+        <div class="top-target">
+          <span class="lbl">TARGET</span>
+          <span id="top-region" class="top-region">—</span>
+          <span id="top-code" class="top-code mono"></span>
+        </div>
+        <div class="top-classes" aria-label="データ区分の凡例">
+          <span class="dc dc-official">公式統計</span>
+          <span class="dc dc-estimate">推計</span>
+          <span class="dc dc-demo">デモ</span>
+          <span class="nrt">STATIC · 非リアルタイム</span>
+        </div>
+        <div class="top-status">
+          <div class="status-line"><span class="lamp" id="status-lamp"></span><span id="status-text">INITIALIZING</span></div>
+          <div class="status-line dim">STATIC DATASET · NOT REAL-TIME</div>
+        </div>
+        <div class="top-clock">
+          <span class="lbl">SYS TIME</span>
+          <span id="clock" class="clock mono">--:--:--</span>
+        </div>
+        <button id="motion-toggle" class="btn btn-motion" type="button" aria-pressed="false" title="アニメーションの停止／再開">
+          <span class="motion-ico" aria-hidden="true"></span><span class="motion-lbl">動きを停止</span>
+        </button>
+      </header>
+
+      <!-- ───────── 左側 ───────── -->
+      <aside class="panel panel-left" aria-label="解析条件">
+        <section class="sec">
+          <h2 class="sec-h"><span class="no">01</span>REGION SELECT<span class="jp">地域選択</span></h2>
+          <label class="field">
+            <span class="sr-only">地域</span>
+            <select id="region-select" class="select"></select>
+          </label>
+          <div class="hexmap-wrap">
+            <svg id="hexmap" class="hexmap" role="group" aria-label="市町村タイルマップ（概略配置）"></svg>
+            <div class="hexmap-note">TILE MAP · 概略配置</div>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h2 class="sec-h"><span class="no">02</span>DISPLAY MODE<span class="jp">表示モード</span></h2>
+          <div class="seg seg-4" role="radiogroup" aria-label="表示モード" id="mode-group">
+            <button type="button" role="radio" data-mode="out"><b>流出</b><small>OUT</small></button>
+            <button type="button" role="radio" data-mode="in"><b>流入</b><small>IN</small></button>
+            <button type="button" role="radio" data-mode="both"><b>双方向</b><small>BI</small></button>
+            <button type="button" role="radio" data-mode="network"><b>全域</b><small>NET</small></button>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h2 class="sec-h"><span class="no">03</span>DAY TYPE<span class="jp">平日・休日</span></h2>
+          <div class="seg seg-2 seg-day" role="radiogroup" aria-label="曜日区分" id="day-group">
+            <button type="button" role="radio" data-day="weekday"><b>平日</b><small>WEEKDAY</small></button>
+            <button type="button" role="radio" data-day="holiday"><b>休日</b><small>HOLIDAY</small></button>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h2 class="sec-h"><span class="no">04</span>LAYERS<span class="jp">レイヤー</span></h2>
+          <div class="layers" id="layer-group">
+            <label class="chk"><input type="checkbox" data-layer="density" checked /><i></i>人口密度（押出）<span class="dc dc-official sm">公式</span></label>
+            <label class="chk"><input type="checkbox" data-layer="arcs" checked /><i></i>移動アーク<span class="dc dc-estimate sm">推計</span></label>
+            <label class="chk"><input type="checkbox" data-layer="particles" checked /><i></i>人流パーティクル<span class="dc dc-estimate sm">推計</span></label>
+            <label class="chk"><input type="checkbox" data-layer="pulse" checked /><i></i>都市パルス<span class="dc dc-estimate sm">推計</span></label>
+            <label class="chk"><input type="checkbox" data-layer="labels" checked /><i></i>地名ラベル</label>
+          </div>
+        </section>
+        <div class="left-foot mono">
+          <div>CAMERA <button type="button" id="cam-pref" class="link-btn">県全域へ</button> / <button type="button" id="cam-region" class="link-btn">選択地域へ</button></div>
+        </div>
+      </aside>
+
+      <!-- ───────── 中央 ───────── -->
+      <main class="stage" id="stage" aria-label="新潟県 3D人流マップ">
+        <div id="deck-root" class="deck-root"></div>
+        <div class="stage-grid" aria-hidden="true"></div>
+        <div class="stage-overlay">
+          <div class="headline">
+            <div class="hl-meta mono"><span id="hl-code">-----</span><span class="sep">//</span><span id="hl-en">--------</span></div>
+            <h2 class="hl-name" id="hl-name" aria-live="polite">—</h2>
+            <div class="hl-verdict">
+              <span class="hl-verdict-word" id="hl-verdict">—</span>
+              <span class="hl-verdict-sub mono" id="hl-verdict-sub"></span>
+            </div>
+          </div>
+          <div class="stage-corner tr mono" aria-hidden="true">
+            <div>PROJ · WEB MERCATOR</div>
+            <div id="cam-readout">LON --- LAT --- Z --</div>
+          </div>
+          <div class="modeltime">
+            <div class="mt-lbl">MODEL TIME <span class="dc dc-demo sm">デモ</span></div>
+            <div class="mt-val mono" id="mt-val">08:00</div>
+            <div class="mt-day" id="mt-day">平日 · 2020-10</div>
+          </div>
+          <div class="map-legend" aria-label="地図の凡例">
+            <span><i class="lg lg-out"></i>流出</span>
+            <span><i class="lg lg-in"></i>流入</span>
+            <span><i class="lg lg-sel"></i>選択地域</span>
+            <span><i class="lg lg-dens"></i>高さ＝人口密度</span>
+          </div>
+        </div>
+        <div class="analyze" id="analyze" aria-hidden="true">
+          <div class="analyze-band">
+            <span class="analyze-word">ANALYZING</span>
+            <span class="analyze-target" id="analyze-target"></span>
+            <span class="analyze-step mono" id="analyze-step"></span>
+          </div>
+          <div class="analyze-sweep"></div>
+        </div>
+        <div class="tooltip mono" id="tooltip" hidden></div>
+        <div class="stage-error" id="stage-error" hidden></div>
+      </main>
+
+      <!-- ───────── 右側 ───────── -->
+      <aside class="panel panel-right" id="panel-right" aria-label="解析結果" tabindex="-1">
+        <section class="sec sec-balance">
+          <h2 class="sec-h"><span class="no">05</span>FLOW BALANCE<span class="jp">流入・流出</span><span class="dc dc-estimate sm">推計</span></h2>
+          <div class="balance">
+            <div class="bal bal-in">
+              <div class="bal-lbl">流入 <small>INFLOW</small></div>
+              <div class="bal-val mono"><span id="v-in">0</span><small>人/時</small></div>
+              <div class="bal-day mono">日量 <span id="v-in-day">0</span> 人</div>
+            </div>
+            <div class="bal bal-out">
+              <div class="bal-lbl">流出 <small>OUTFLOW</small></div>
+              <div class="bal-val mono"><span id="v-out">0</span><small>人/時</small></div>
+              <div class="bal-day mono">日量 <span id="v-out-day">0</span> 人</div>
+            </div>
+          </div>
+          <div class="netbar" aria-hidden="true"><i id="netbar-in"></i><i id="netbar-out"></i></div>
+          <div class="net mono">純流入 <b id="v-net">0</b> 人/時</div>
+        </section>
+
+        <section class="sec sec-units">
+          <h2 class="sec-h"><span class="no">06</span>ANALYSIS UNITS<span class="jp">3系統判定</span></h2>
+          <svg id="units" class="units" viewBox="0 0 340 150" role="img" aria-label="3系統の判定"></svg>
+          <ul class="units-text" id="units-text"></ul>
+        </section>
+
+        <section class="sec">
+          <h2 class="sec-h"><span class="no">07</span>DESTINATIONS<span class="jp" id="dest-title">移動先ランキング</span><span class="dc dc-estimate sm">推計</span></h2>
+          <ol class="rank" id="rank-dest"></ol>
+        </section>
+
+        <section class="sec">
+          <h2 class="sec-h"><span class="no">08</span>CONCENTRATION<span class="jp">人口集中ランキング</span><span class="dc dc-estimate sm">推計</span></h2>
+          <ol class="rank rank-pop" id="rank-pop"></ol>
+        </section>
+
+        <section class="sec">
+          <h2 class="sec-h"><span class="no">09</span>REGION DETAIL<span class="jp">選択地域の詳細</span></h2>
+          <dl class="detail" id="detail"></dl>
+        </section>
+      </aside>
+
+      <!-- ───────── 下部 ───────── -->
+      <footer class="timeline">
+        <div class="tl-controls">
+          <button id="play" type="button" class="btn btn-play" aria-pressed="false">
+            <span class="play-ico" aria-hidden="true"></span><span class="play-lbl">自動再生</span>
+          </button>
+          <div class="seg seg-speed" role="radiogroup" aria-label="再生速度" id="speed-group">
+            <button type="button" role="radio" data-speed="1">×1</button>
+            <button type="button" role="radio" data-speed="2">×2</button>
+            <button type="button" role="radio" data-speed="4">×4</button>
+          </div>
+        </div>
+        <div class="tl-slider">
+          <div class="tl-head">
+            <span class="lbl">TIME OF DAY <span class="jp">時間帯</span></span>
+            <span class="tl-note">1時間単位のモデル値（実時間の観測値ではありません）</span>
+          </div>
+          <div class="tl-track">
+            <svg id="tl-spark" class="tl-spark" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <input id="hour" type="range" min="0" max="23" step="1" value="8" aria-label="時間帯（時）" />
+          </div>
+          <div class="tl-ticks mono" aria-hidden="true"></div>
+        </div>
+        <div class="tl-month">
+          <label class="lbl" for="month">TARGET <span class="jp">対象年月</span></label>
+          <select id="month" class="select select-month"></select>
+          <div class="tl-month-note">季節係数 <span class="dc dc-demo sm">デモ</span></div>
+        </div>
+        <div class="tl-source">
+          <div class="lbl">SOURCE <span class="jp">データ出典</span></div>
+          <ul id="sources" class="sources"></ul>
+        </div>
+      </footer>
+    </div>
+    <div class="scanlines" aria-hidden="true"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

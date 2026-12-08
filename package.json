@@ -1,0 +1,25 @@
+{
+  "name": "niigata-flow",
+  "version": "1.0.0",
+  "description": "NIIGATA FLOW - 新潟県 人流解析システム",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "data:geo": "node scripts/prepare-geo.mjs $RAW_GEO_DIR .cache/prepared.geojson && mapshaper -i .cache/prepared.geojson -clean overlap-rule=min-area rewind -dissolve code copy-fields=name -simplify 5% keep-shapes -o public/data/niigata-municipalities.geojson precision=0.0001 format=geojson",
+    "data:mobility": "node scripts/build-data.mjs"
+  },
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "mapshaper": "^0.8.21",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "@deck.gl/core": "^9.4.2",
+    "@deck.gl/layers": "^9.4.2"
+  },
+  "private": true
+}
