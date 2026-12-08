@@ -367,3 +367,7 @@ input[type='range']:focus-visible { outline: 2px solid #fff; outline-offset: 2px
   .rank li { min-height: 32px; }
   .scanlines { position: fixed; }
 }
+
+/* 流入・流出の出典注記 */
+.bal-note { margin: 6px 0 0; font-size: 10.5px; line-height: 1.5; color: var(--muted); }
+.bal-day .dc { margin-left: 6px; vertical-align: 1px; }

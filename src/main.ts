@@ -1,5 +1,5 @@
 import './style.css';
-import { FlowModel, flowsOf, loadGeo, loadMobility, type DayType, type Flow, type MobilityData } from './model';
+import { FlowModel, flowsOf, isOfficialDaily, loadGeo, loadMobility, type DayType, type Flow, type MobilityData } from './model';
 import { FlowMap, VIEW_PREF, viewForRegion, type LayerFlags, type Mode } from './map';
 
 // ───────── 状態 ─────────
@@ -106,7 +106,7 @@ async function boot() {
     data = await mobP;
     model = new FlowModel(data);
     await wait(420 - (performance.now() - t1));
-    lm.done(`OK · ${data.od.weekday.length + data.od.holiday.length} OD PAIRS`);
+    lm.done(`OK · CENSUS 2020 · ${data.od.weekday.length} OD PAIRS`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logLine(msg, 'err').done('FAILED', false);
@@ -273,9 +273,10 @@ function setupUI() {
   // 出典
   const src = data.sources;
   $('sources').innerHTML = [
+    ['official', '公式', src.od],
     ['official', '公式', src.population],
     ['official', '公式', src.boundary],
-    ['estimate', '推計', src.od],
+    ['estimate', '推計', src.odHoliday],
     ['demo', 'デモ', src.profile],
   ]
     .map(([c, l, t]) => `<li title="${t}"><span class="dc dc-${c}">${l}</span><span>${t}</span></li>`)
@@ -406,6 +407,18 @@ function update({ analyze }: { analyze: boolean }) {
 
   // 地図に渡すフロー
   const all = flowsOf(hourly, n, 0.5);
+  const allDaily = flowsOf(daily, n, 0);
+
+  // 日量の区分：平日・10月は国勢調査の実測値、それ以外は係数を掛けた推計
+  const official = isOfficialDaily(day, month);
+  document.querySelectorAll<HTMLElement>('.cls-daily').forEach((el) => {
+    el.className = `dc sm cls-daily dc-${official ? 'official' : 'estimate'}`;
+    el.textContent = official ? '公式' : '推計';
+  });
+  $('bal-note').textContent =
+    day === 'weekday'
+      ? `日量：令和2年国勢調査の通勤・通学者数（県内の他市町村との間）${official ? '' : `に${month}月の季節係数（デモ）を掛けた値`}。人/時：日量を時間帯に配分した推計。`
+      : '休日：国勢調査に休日の移動はないため、人口と距離から推計した値。';
   const TOP = isMobile() ? 10 : 16;
   let flows: Flow[];
   if (mode === 'network') {
@@ -465,15 +478,15 @@ function update({ analyze }: { analyze: boolean }) {
   const destEl = $('rank-dest');
   if (mode === 'network') {
     $('dest-title').textContent = '主要OD（県全域）';
-    const top = [...all].sort((a, b) => b.value - a.value).slice(0, 8);
+    const top = [...allDaily].sort((a, b) => b.value - a.value).slice(0, 8);
     const mx = top[0]?.value ?? 1;
     destEl.innerHTML = top
-      .map((f) => `<li><button data-i="${f.to}">${shortName(mun[f.from].name)}→${shortName(mun[f.to].name)}</button><span class="bar"><i style="width:${(f.value / mx) * 100}%"></i></span><span class="v">${fmt(f.value)}</span></li>`)
+      .map((f) => `<li><button data-i="${f.to}">${shortName(mun[f.from].name)}→${shortName(mun[f.to].name)}</button><span class="bar"><i style="width:${(f.value / mx) * 100}%"></i></span><span class="v">${fmt(f.value)}<small> 人/日</small></span></li>`)
       .join('');
   } else {
     const useIn = mode === 'in';
     $('dest-title').textContent = useIn ? '流入元ランキング' : '移動先ランキング';
-    const rows = all
+    const rows = allDaily
       .filter((f) => (useIn ? f.to === sel : f.from === sel))
       .sort((a, b) => b.value - a.value)
       .slice(0, 8);
@@ -482,10 +495,10 @@ function update({ analyze }: { analyze: boolean }) {
       ? rows
           .map((f) => {
             const o = useIn ? f.from : f.to;
-            return `<li><button data-i="${o}">${mun[o].name}</button><span class="bar"><i class="${useIn ? 'in' : ''}" style="width:${(f.value / mx) * 100}%"></i></span><span class="v">${fmt(f.value)}<small> 人/時</small></span></li>`;
+            return `<li><button data-i="${o}">${mun[o].name}</button><span class="bar"><i class="${useIn ? 'in' : ''}" style="width:${(f.value / mx) * 100}%"></i></span><span class="v">${fmt(f.value)}<small> 人/日</small></span></li>`;
           })
           .join('')
-      : '<li class="rank-empty">この時間帯の移動はほぼありません</li>';
+      : '<li class="rank-empty">市町村をまたぐ移動はほぼありません</li>';
   }
 
   // 人口集中ランキング（滞在人口推計）
@@ -514,8 +527,12 @@ function update({ analyze }: { analyze: boolean }) {
     <dt>面積（境界から算出）</dt><dd>${m.areaKm2.toLocaleString('ja-JP')} km²${B('estimate', '推計')}</dd>
     <dt>人口密度</dt><dd>${fmt(dens)} 人/km²${B('estimate', '推計')}</dd>
     <dt>密度順位</dt><dd>${densRank} / ${mun.length}${B('estimate', '推計')}</dd>
+    <dt>昼間人口（国勢調査）</dt><dd>${fmt(m.census.day)} 人${B('official', '公式')}</dd>
+    <dt>昼夜間人口比（国勢調査）</dt><dd>${(m.census.day / m.pop2020).toFixed(3)}${B('official', '公式')}</dd>
+    <dt>他市町村へ通勤・通学</dt><dd>${fmt(m.census.outflow)} 人<small>（うち県外 ${fmt(m.census.outPref)}）</small>${B('official', '公式')}</dd>
+    <dt>他市町村から通勤・通学</dt><dd>${fmt(m.census.inflow)} 人<small>（うち県外 ${fmt(m.census.inPref)}）</small>${B('official', '公式')}</dd>
     <dt>${pad(hour)}時台の滞在人口</dt><dd>${fmt(present[sel])} 人${B('estimate', '推計')}</dd>
-    <dt>昼夜間人口比（日中最大）</dt><dd>${dn.toFixed(3)}${B('estimate', '推計')}</dd>`;
+    <dt>昼夜間人口比（モデル・日中最大）</dt><dd>${dn.toFixed(3)}${B('estimate', '推計')}</dd>`;
 
   renderSpark(sel);
 

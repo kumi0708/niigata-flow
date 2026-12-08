@@ -1,17 +1,27 @@
-// 人流データ（推計）を生成するスクリプト
+// 人流データを生成するスクリプト
 // 実行: node scripts/build-data.mjs
+// 入力: data/census2020/*.csv（scripts/extract-census.py で e-Stat の Excel から作成）
 // 出力: public/data/mobility.json
 //
 // データの区分
-//   公式統計 : 人口（令和2年国勢調査）
-//   推計     : 市町村間の移動量（重力モデル。国勢調査の通勤通学ODそのものではない）
+//   公式統計 : 人口・平日の市町村間移動（令和2年国勢調査 従業地・通学地集計の通勤・通学者数）
+//   推計     : 休日の市町村間移動（国勢調査に休日の移動はないため重力モデルで推計）
 //   デモ     : 時間帯プロファイル・季節係数（表示用の仮定値。runtime 側で適用）
 import fs from 'node:fs';
+
+// 簡易 CSV 読み込み（カンマ・改行を含む値はない）
+function readCsv(rel) {
+  const [head, ...lines] = fs.readFileSync(new URL(rel, import.meta.url), 'utf8').trim().split(/\r?\n/);
+  const cols = head.split(',');
+  return lines.map((l) => Object.fromEntries(l.split(',').map((v, k) => [cols[k], v])));
+}
+const census = Object.fromEntries(readCsv('../data/census2020/day-night.csv').map((r) => [r.code, r]));
+const censusOD = readCsv('../data/census2020/od-commute.csv');
 
 const geo = JSON.parse(fs.readFileSync(new URL('../public/data/niigata-municipalities.geojson', import.meta.url)));
 
 // 代表点は市役所・役場付近の概略座標（アーク・パーティクルの起点）
-// pop2020 は令和2年国勢調査の人口（e-Stat で要照合）
+// 人口は国勢調査の CSV から読む（下の数値は使わない）
 const MUNI = [
   ['15100', '新潟市', 'NIIGATA', 37.9161, 139.0364, 789275],
   ['15202', '長岡市', 'NAGAOKA', 37.4467, 138.8513, 266539],
@@ -78,22 +88,46 @@ function distKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-const municipalities = MUNI.map(([code, name, nameEn, lat, lon, pop2020]) => ({
-  code,
-  name,
-  nameEn,
-  lat,
-  lon,
-  pop2020,
-  areaKm2: Math.round(areaByCode[code] * 10) / 10,
-}));
+const municipalities = MUNI.map(([code, name, nameEn, lat, lon]) => {
+  const c = census[code];
+  if (!c) throw new Error(`国勢調査データに ${code} ${name} がありません`);
+  return {
+    code,
+    name,
+    nameEn,
+    lat,
+    lon,
+    pop2020: Number(c.night), // 常住人口（夜間人口）
+    areaKm2: Math.round(areaByCode[code] * 10) / 10,
+    census: {
+      day: Number(c.day), // 昼間人口
+      outflow: Number(c.outflow), // 他市町村（県外含む）へ通勤・通学
+      inflow: Number(c.inflow), // 他市町村（県外含む）から通勤・通学
+      outPref: Number(c.out_pref), // うち県外へ
+      inPref: Number(c.in_pref), // うち県外から
+    },
+  };
+});
+const idxOf = Object.fromEntries(municipalities.map((m, i) => [m.code, i]));
+
+// 平日：国勢調査の県内市町村間 通勤・通学者数（実測）
+function censusWeekdayOD() {
+  const out = [];
+  for (const r of censusOD) {
+    if (r.dest.startsWith('PREF')) continue; // 県外は地図上に行き先がないため OD には入れない
+    const i = idxOf[r.home];
+    const j = idxOf[r.dest];
+    if (i === undefined || j === undefined) throw new Error(`未知の市町村コード ${r.home}→${r.dest}`);
+    out.push([i, j, Number(r.persons)]);
+  }
+  return out;
+}
 
 // 重力モデル：T_ij ∝ P_i · A_j · exp(-d_ij / β)
 // 行和を「人口 × 市町村外への移動率」に正規化する
 // rate: 人口5万人の市町村の市町村外への移動率。大都市ほど市内で完結するため、人口の -0.6 乗で減衰させる
 // massExp > 1 は、就業・商業機能が大都市へ集積することを表す
 const PARAMS = {
-  weekday: { beta: 16, rate: 0.3, rateExp: -0.6, massExp: 1.18, attract: { '15100': 1.15, '15202': 1.05, '15307': 3.0, '15504': 5.0 } },
   holiday: {
     beta: 30,
     rate: 0.2,
@@ -139,12 +173,13 @@ const data = {
   baseYearMonth: '2020-10',
   sources: {
     boundary: '国土数値情報 行政区域データ（国土交通省）を加工（niiyz/JapanCityGeoJson 経由、簡略化）',
-    population: '令和2年国勢調査 人口（総務省統計局）',
-    od: '県内市町村間の移動を重力モデルで推計（人口・距離から算出。実測値ではなく、県外との移動・市町村内の移動は含まない）',
-    profile: '時間帯・季節変動はデモ用の仮定値',
+    population: '令和2年国勢調査 人口・昼夜間人口（総務省統計局、e-Stat 第1-1表）',
+    od: '平日：令和2年国勢調査 従業地・通学地集計 第3表の県内市町村間 通勤・通学者数（総務省統計局、e-Stat。市町村内・県外との移動は地図に含まない）',
+    odHoliday: '休日：国勢調査に休日の移動はないため、人口と距離から重力モデルで推計',
+    profile: '時間帯の配分・季節変動はデモ用の仮定値',
   },
   municipalities,
-  od: { weekday: buildOD('weekday'), holiday: buildOD('holiday') },
+  od: { weekday: censusWeekdayOD(), holiday: buildOD('holiday') },
 };
 
 fs.writeFileSync(new URL('../public/data/mobility.json', import.meta.url), JSON.stringify(data));

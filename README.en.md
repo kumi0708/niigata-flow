@@ -108,7 +108,7 @@ The right panel also shows:
 
 - **Region selection**: a drop-down, or a **hexagonal tile map** of the 30 municipalities laid out to follow geography. Tiles of destinations and origins change color.
 - **Display mode**: outflow / inflow / both / prefecture-wide network
-- **Weekday / holiday**: switches between the commute-driven weekday estimate and the leisure-driven holiday estimate.
+- **Weekday / holiday**: weekdays use census commuting data; holidays use a leisure-oriented estimate.
 - **Layers**: toggle the density extrusion, arcs, particles, city pulses and place labels one by one.
 - **Camera**: one click to the whole prefecture or the selected region. Drag to rotate and tilt; scroll to zoom.
 
@@ -142,35 +142,44 @@ Below 900 px wide, the layout stacks vertically: map → time controls → condi
 ## ◆ About the data
 
 > [!IMPORTANT]
-> This is **not a real-time monitoring system**. The flows shown are **estimates computed from public statistics**. No measured data such as mobile phone location data is used.
+> This is **not a real-time monitoring system**. Weekday flows between municipalities come from the **commuter and student counts of the 2020 Population Census of Japan** (official statistics). No mobile phone location data is used.
 
 Every number on screen carries one of three data classes. They differ in shape (solid / outline / hatched) as well as color.
 
 | Class | Content | Source / method |
 |---|---|---|
-| <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Municipal population (2020) | 2020 Population Census of Japan (Statistics Bureau, Ministry of Internal Affairs and Communications) |
+| <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | **Weekday flows between municipalities** (per day) | 2020 Population Census, tabulation by place of work or schooling, Table 3: workers and students by place of work or schooling (Statistics Bureau of Japan, e-Stat) |
+| <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Population, daytime population, inflow and outflow totals | 2020 Population Census, same tabulation, Table 1-1 (e-Stat) |
 | <img src="https://img.shields.io/badge/Official-51e593?style=flat-square" alt="Official"> | Municipal boundaries | National Land Numerical Information, Administrative Boundaries (Ministry of Land, Infrastructure, Transport and Tourism), processed |
-| <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Flows between municipalities | Gravity model estimate (below) |
-| <img src="https://img.shields.io/badge/Demo-a2601c?style=flat-square" alt="Demo"> | Hourly profile and seasonal factors | Assumed values for display |
+| <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Hourly flows and population present at each hour | Official daily totals distributed over the day |
+| <img src="https://img.shields.io/badge/Estimate-f6de30?style=flat-square" alt="Estimate"> | Holiday flows between municipalities | The census has no holiday trips, so they are estimated with a gravity model (below) |
+| <img src="https://img.shields.io/badge/Demo-a2601c?style=flat-square" alt="Demo"> | Time-of-day profile and seasonal factors | Assumed values for display |
 
-### Estimation model
+### Weekdays: census commuting data
 
-Daily trips from municipality *i* to *j* within the prefecture are estimated with a **gravity model**:
+The census publishes, for each municipality, how many residents commute to work or school in each other municipality. From the table for residents of Niigata Prefecture (Table 3), the app takes the **commuters and students (including those under 15) between the 30 municipalities** and uses them directly as daily weekday flows.
+
+- Niigata City's eight wards are merged into one city, and trips between its wards are treated as trips within the city.
+- Commuting to other prefectures has no destination on the map, so it is not drawn as arcs. Its official count appears in the detail panel.
+- For all 30 municipalities, the extracted totals match the "commuting to other municipalities in the prefecture" counts in Table 1-1.
+- When a month other than October (the census reference month) is selected, the display switches to an **estimate** with demo seasonal factors applied.
+
+Examples: Shibata → Niigata 9,058 per day, Mitsuke → Nagaoka 7,175 per day, Gosen → Niigata 6,705 per day (census values).
+
+### Holidays: gravity model estimate
+
+No official statistics on holiday trips are published at the municipality level, so holiday flows are estimated from population and distance with a **gravity model**:
 
 ```
 T_ij = Pop_i × OutRate_i × [ P_j^α · Attract_j · exp(−dist_ij / β) ] ÷ Σ_k[ … ]
 ```
 
-- **OutRate**: the share of residents who leave their municipality. It is based on a town of 50,000 people and shrinks as population grows, because trips in large cities stay within the city. It shrinks further where few destinations are nearby.
-- **α > 1** models how jobs and shops concentrate in large cities.
-- **Attract** is raised for industrial areas (Seiro, Kariwa) on weekdays and for tourist spots (Yuzawa, Yahiko, Sado and others) on holidays.
+- **Attract** is raised for tourist spots (Yuzawa, Yahiko, Sado and others).
 - Trips to and from the **islands** (Sado, Awashimaura) are strongly reduced, since only ferries connect them.
-- Hourly values multiply the daily totals by a time-of-day profile for outbound and return trips (demo).
 
-As a result, Niigata, Nagaoka, Seiro and Kariwa gain people in the daytime while surrounding municipalities lose them, which is close to the real commuting pattern. **Trips to or from outside the prefecture** (such as skiers from Tokyo) and **trips within a municipality** are not included.
+### Time of day
 
-> [!NOTE]
-> The population figures were transcribed from the census into `scripts/build-data.mjs`. For research or business use, check them against the published values on [e-Stat](https://www.e-stat.go.jp/en).
+The census has no time information, so hourly values multiply the daily totals by an outbound/return profile (demo).
 
 ---
 
@@ -216,7 +225,15 @@ npm run build
 
 ### Regenerating the data
 
-To rebuild the estimated flows (`public/data/mobility.json`):
+To rebuild the flow data (`public/data/mobility.json`), download the census Excel files from e-Stat, convert them to CSV (requires Python `openpyxl`), then generate:
+
+```bash
+mkdir -p .cache/estat && curl -sL -o .cache/estat/t3.xlsx "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032214168&fileKind=0" && curl -sL -o .cache/estat/t1-1.xlsx "https://www.e-stat.go.jp/stat-search/file-download?statInfId=000032214141&fileKind=0"
+```
+
+```bash
+python3 scripts/extract-census.py .cache/estat/t3.xlsx .cache/estat/t1-1.xlsx
+```
 
 ```bash
 npm run data:mobility
@@ -252,10 +269,12 @@ niigata-flow/
 │   └── style.css              Control-console design
 ├── public/data/
 │   ├── niigata-municipalities.geojson   Municipal boundaries (simplified)
-│   └── mobility.json                    Population, anchor points, estimated OD
+│   └── mobility.json                    Population, anchor points, OD (weekdays from the census)
 ├── scripts/
 │   ├── prepare-geo.mjs        Fixes outer rings and holes in the boundaries
-│   └── build-data.mjs         Gravity-model OD estimation
+│   ├── extract-census.py      Converts the census Excel files for Niigata to CSV
+│   └── build-data.mjs         Builds mobility.json from the census CSV and the holiday estimate
+├── data/census2020/           CSV extracted from the census (OD, daytime/nighttime population)
 └── docs/images/               Images for the README
 ```
 
@@ -277,4 +296,4 @@ No official logos, images or font files from the series are used. The screen doe
 
 - Administrative boundaries: processed from "National Land Numerical Information (Administrative Boundaries)", Ministry of Land, Infrastructure, Transport and Tourism
 - GeoJSON source: [niiyz/JapanCityGeoJson](https://github.com/niiyz/JapanCityGeoJson)
-- Population: "2020 Population Census", Statistics Bureau of Japan
+- Population and commuting data: "2020 Population Census, tabulation by place of work or schooling", Statistics Bureau of Japan ([e-Stat](https://www.e-stat.go.jp/en))

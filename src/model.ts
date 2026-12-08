@@ -10,13 +10,21 @@ export interface Municipality {
   nameEn: string;
   lat: number;
   lon: number;
-  pop2020: number;
+  pop2020: number; // 常住人口（夜間人口）
   areaKm2: number;
+  /** 令和2年国勢調査 従業地・通学地集計（公式統計） */
+  census: {
+    day: number; // 昼間人口
+    outflow: number; // 他市町村へ通勤・通学（県外含む）
+    inflow: number; // 他市町村から通勤・通学（県外含む）
+    outPref: number; // うち県外へ
+    inPref: number; // うち県外から
+  };
 }
 
 export interface MobilityData {
   baseYearMonth: string;
-  sources: Record<'boundary' | 'population' | 'od' | 'profile', string>;
+  sources: Record<'boundary' | 'population' | 'od' | 'odHoliday' | 'profile', string>;
   municipalities: Municipality[];
   od: Record<DayType, [number, number, number][]>;
 }
@@ -62,12 +70,24 @@ const SEASON_DEST: Record<string, number[]> = {
 const SEASON_ALL_HOLIDAY = [0.85, 0.85, 0.95, 1.0, 1.15, 0.95, 1.05, 1.2, 1.0, 1.05, 0.95, 0.95];
 const SEASON_ALL_WEEKDAY = [0.96, 0.97, 0.99, 1.02, 0.98, 1.0, 1.0, 0.94, 1.0, 1.01, 1.0, 0.97];
 
-export function seasonFactor(dayType: DayType, month: number, destCode: string): number {
+function rawSeason(dayType: DayType, month: number, destCode: string): number {
   const all = (dayType === 'holiday' ? SEASON_ALL_HOLIDAY : SEASON_ALL_WEEKDAY)[month - 1];
   const dest = SEASON_DEST[destCode];
   // 平日の観光要因は休日の半分程度とする
   const d = dest ? (dayType === 'holiday' ? dest[month - 1] : 1 + (dest[month - 1] - 1) * 0.4) : 1;
   return all * d;
+}
+
+/** 国勢調査の基準月（10月）。平日はこの月で係数 1 になるよう正規化し、実測値をそのまま表示する */
+export const BASE_MONTH = 10;
+export function seasonFactor(dayType: DayType, month: number, destCode: string): number {
+  const v = rawSeason(dayType, month, destCode);
+  return dayType === 'weekday' ? v / rawSeason('weekday', BASE_MONTH, destCode) : v;
+}
+
+/** その条件の日量 OD が公式統計そのものか（平日・基準月のみ） */
+export function isOfficialDaily(dayType: DayType, month: number): boolean {
+  return dayType === 'weekday' && month === BASE_MONTH;
 }
 
 // ── 読み込み ─────────────────────────────────────────────
@@ -85,7 +105,7 @@ export async function loadMobility(signal?: AbortSignal): Promise<MobilityData> 
 // ── 計算 ─────────────────────────────────────────────────
 export class FlowModel {
   readonly n: number;
-  private base: Record<DayType, Float64Array>; // 日量 OD 行列（推計）
+  private base: Record<DayType, Float64Array>; // 日量 OD 行列（平日=国勢調査の実測、休日=推計）
 
   constructor(readonly data: MobilityData) {
     this.n = data.municipalities.length;

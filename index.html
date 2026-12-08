@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#030504" />
     <title>NIIGATA FLOW — 新潟県 人流解析システム</title>
-    <meta name="description" content="新潟県30市町村の人流（推計）を3D地図で可視化する解析システム" />
+    <meta name="description" content="新潟県30市町村の人の流れ（令和2年国勢調査の通勤・通学データ）を3D地図で可視化する解析システム" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%23030504' stroke='%23ff8a00' stroke-width='2.5'/%3E%3Cpath d='M10 20l6-9 6 9' fill='none' stroke='%233fd8ff' stroke-width='2.5'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -164,16 +164,17 @@
             <div class="bal bal-in">
               <div class="bal-lbl">流入 <small>INFLOW</small></div>
               <div class="bal-val mono"><span id="v-in">0</span><small>人/時</small></div>
-              <div class="bal-day mono">日量 <span id="v-in-day">0</span> 人</div>
+              <div class="bal-day mono">日量 <span id="v-in-day">0</span> 人<span class="dc sm cls-daily"></span></div>
             </div>
             <div class="bal bal-out">
               <div class="bal-lbl">流出 <small>OUTFLOW</small></div>
               <div class="bal-val mono"><span id="v-out">0</span><small>人/時</small></div>
-              <div class="bal-day mono">日量 <span id="v-out-day">0</span> 人</div>
+              <div class="bal-day mono">日量 <span id="v-out-day">0</span> 人<span class="dc sm cls-daily"></span></div>
             </div>
           </div>
           <div class="netbar" aria-hidden="true"><i id="netbar-in"></i><i id="netbar-out"></i></div>
           <div class="net mono">純流入 <b id="v-net">0</b> 人/時</div>
+          <p class="bal-note" id="bal-note"></p>
         </section>
 
         <section class="sec sec-units">
@@ -183,7 +184,7 @@
         </section>
 
         <section class="sec">
-          <h2 class="sec-h"><span class="no">07</span>DESTINATIONS<span class="jp" id="dest-title">移動先ランキング</span><span class="dc dc-estimate sm">推計</span></h2>
+          <h2 class="sec-h"><span class="no">07</span>DESTINATIONS<span class="jp" id="dest-title">移動先ランキング</span><span class="dc sm cls-daily"></span></h2>
           <ol class="rank" id="rank-dest"></ol>
         </section>
 
